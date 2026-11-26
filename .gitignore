@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.env
+# Market data is never committed (public repo, third-party data terms)
+data/
