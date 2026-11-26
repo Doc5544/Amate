@@ -1,0 +1,31 @@
+# Phase 2: market data
+
+Instruments: EURUSD and XAUUSD (Dukascopy ticks -> 1-minute bid/ask bars), BTCUSDT (Binance public 1-minute klines).
+
+## Limits you should know
+- **Forex/gold source is unofficial.** Dukascopy's tick files are widely used by researchers, but the format is
+  community-documented, not a guaranteed API. Check their terms for your use and keep the data private.
+- **Crypto bars have no bid/ask.** They are trade prices. The backtester must add a spread and fee model.
+- **1-minute bars understate scalping costs and path detail.** Results from these bars are optimistic until
+  checked against tick data and forward paper trading.
+- **Gold divisor and contract specs are assumptions.** The tool refuses data outside a sane price range, which
+  catches a wrong divisor, but confirm against real data on first run.
+- **Weekend rules are approximate** (daylight-saving shifts the forex open by an hour).
+
+## First run (in GitHub, no coding)
+1. Repository -> Actions tab. Enable workflows if asked.
+2. Choose "Data update" -> "Run workflow" -> mode `backfill`, days `60` -> Run.
+3. Wait (about 10-30 minutes). Open the run, read the "Fetch data" and "Quality check" steps.
+4. The data is NOT added to the repository (it is public, and the data belongs to third parties). It is kept in
+   GitHub's job cache for the next run, and a copy is attached to the run: open the finished run, scroll to
+   **Artifacts**, download `amate-data` (kept 30 days).
+5. Tell me what the log says, including any red/FAIL lines, and I will fix problems.
+After that the workflow runs daily by itself and only fetches new days. If the cache is ever lost (GitHub
+deletes caches unused for 7 days), run `backfill` again; it skips days it already has and fills the gaps.
+GitHub also pauses scheduled jobs in a public repository after 60 days without activity: if the Actions
+tab says so, press the enable button.
+
+
+## Run on your own computer (optional)
+    python -m amate.data.cli backfill --days 60
+    python -m amate.data.cli check --days 30

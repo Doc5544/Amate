@@ -1,0 +1,13 @@
+[Unit]
+Description=AMATE Watchdog (independent of agents)
+After=postgresql.service
+[Service]
+User=amate
+WorkingDirectory=/opt/amate
+EnvironmentFile=/opt/amate/.env
+ExecStart=/opt/amate/venv/bin/python -m amate.watchdog_main
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

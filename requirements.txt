@@ -1,0 +1,4 @@
+# Core (Phase 1). Pin exact versions after first successful install (pip freeze).
+psycopg[binary]>=3.1
+fastapi>=0.110
+uvicorn>=0.29

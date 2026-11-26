@@ -1,0 +1,15 @@
+[Unit]
+Description=AMATE API
+After=network-online.target postgresql.service
+[Service]
+User=amate
+WorkingDirectory=/opt/amate
+EnvironmentFile=/opt/amate/.env
+ExecStart=/opt/amate/venv/bin/uvicorn amate.api:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target
