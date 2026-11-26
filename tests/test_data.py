@@ -166,5 +166,68 @@ class Quality(unittest.TestCase):
         bars = [qbar(START + 60 * i) for i in range(30)] + [qbar(START + 60 * 30, ask="1.1100")]
         self.assertIn(("WARN", "wide_spread"), self.codes(bars))
 
+
+
+class HttpAndCli(unittest.TestCase):
+    def _resp(self, body):
+        from unittest import mock
+        m = mock.MagicMock(); m.__enter__.return_value.read.return_value = body; return m
+
+    def test_incomplete_read_is_retried_then_succeeds(self):
+        import http.client as hc
+        from unittest import mock
+        from amate.data import http
+        calls = []
+        with mock.patch("urllib.request.urlopen", side_effect=[hc.IncompleteRead(b"x", 5), self._resp(b"data")]):
+            out = http.get("http://x", retries=2, sleep=lambda s: calls.append(s))
+        self.assertEqual(out, b"data"); self.assertEqual(len(calls), 1)
+
+    def test_persistent_failure_becomes_fetcherror_not_crash(self):
+        import http.client as hc
+        from unittest import mock
+        from amate.data import http
+        with mock.patch("urllib.request.urlopen", side_effect=hc.IncompleteRead(b"x", 5)):
+            with self.assertRaises(http.FetchError): http.get("http://x", retries=2, sleep=lambda s: None)
+        with mock.patch("urllib.request.urlopen", side_effect=ConnectionResetError("reset")):
+            with self.assertRaises(http.FetchError): http.get("http://x", retries=1, sleep=lambda s: None)
+
+    def test_404_returns_none(self):
+        import urllib.error
+        from unittest import mock
+        from amate.data import http
+        err = urllib.error.HTTPError("http://x", 404, "nf", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            self.assertIsNone(http.get("http://x", sleep=lambda s: None))
+
+    def test_circuit_breaker_stops_after_three_failures(self):
+        from unittest import mock
+        from amate.data import cli
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_day", side_effect=RuntimeError("boom")):
+            ok, failed = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 21))
+        self.assertEqual((ok, failed), (0, 3))
+
+    def test_success_resets_failure_streak(self):
+        from unittest import mock
+        from amate.data import cli
+        calls = {"n": 0}
+        def flaky(inst, day, **k):
+            calls["n"] += 1
+            if calls["n"] in (3, 6):
+                return [qbar(day_bounds(day)[0])]
+            raise RuntimeError("x")
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_day", side_effect=flaky):
+            ok, failed = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 14))
+        self.assertEqual((ok, failed), (1, 4))   # day 3 succeeded and reset the streak; only 5 weekdays in range
+
+    def test_one_failed_hour_stops_other_hours_quickly(self):
+        calls = []
+        def getter(url):
+            calls.append(url)
+            raise OSError("down")
+        from amate.data.http import FetchError
+        with self.assertRaises(OSError):
+            dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, workers=1, delay=0)
+        self.assertEqual(len(calls), 1)
+
 if __name__ == "__main__":
     unittest.main()

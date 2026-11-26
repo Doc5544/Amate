@@ -9,8 +9,6 @@ from __future__ import annotations
 import argparse, sys
 from datetime import date, datetime, timedelta, timezone
 from . import binance, dukascopy
-from .bars import DataError
-from .http import FetchError
 from .instruments import INSTRUMENTS
 from .quality import check_bars
 from .store import day_path, read_day, stored_days, write_day
@@ -27,9 +25,13 @@ def _days(start: date, end: date):
         d += timedelta(days=1)
 
 
+MAX_CONSECUTIVE_FAILURES = 3
+
+
 def fetch_range(root: str, symbol: str, start: date, end: date, force: bool = False) -> tuple[int, int]:
+    """Returns (days_written, days_failed). Stops early if the source keeps failing (likely throttling)."""
     inst = INSTRUMENTS[symbol]
-    ok = failed = 0
+    ok = failed = streak = 0
     for day in _days(start, end):
         if inst.calendar == "fx" and day.weekday() == 5:
             continue                                         # Saturday: forex market closed
@@ -38,10 +40,16 @@ def fetch_range(root: str, symbol: str, start: date, end: date, force: bool = Fa
         try:
             fetch = dukascopy.fetch_day if inst.source == "dukascopy" else binance.fetch_day
             bars = fetch(inst, day)
-        except (FetchError, DataError) as e:
-            print(f"FAIL {symbol} {day}: {e}", file=sys.stderr)
+        except Exception as e:                               # one bad day must never kill the whole run
+            print(f"FAIL {symbol} {day}: {type(e).__name__}: {e}", file=sys.stderr)
             failed += 1
+            streak += 1
+            if streak >= MAX_CONSECUTIVE_FAILURES:
+                print(f"ABORT {symbol}: {streak} days in a row failed; the source is probably throttling. "
+                      f"Stopping this instrument. Re-run later; days already saved are kept.", file=sys.stderr)
+                break
             continue
+        streak = 0
         if bars:
             write_day(root, symbol, day, bars)
             ok += 1
