@@ -1,0 +1,57 @@
+name: Data update
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "update (new days only) or backfill (last N days)"
+        default: "update"
+      days:
+        description: "Days for backfill"
+        default: "60"
+permissions:
+  contents: read
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore previously downloaded data
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+          restore-keys: |
+            data-
+      - name: Fetch data
+        run: |
+          if [ "${{ github.event.inputs.mode }}" = "backfill" ]; then
+            python -m amate.data.cli backfill --days "${{ github.event.inputs.days }}"
+          else
+            python -m amate.data.cli update
+          fi
+      - name: Quality check (last 30 days)
+        run: python -m amate.data.cli check --days 30
+        continue-on-error: true
+      - name: Keep data for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+      - name: Attach a downloadable copy
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amate-data
+          path: data
+          retention-days: 30
+          if-no-files-found: ignore
