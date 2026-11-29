@@ -32,13 +32,17 @@ jobs:
           restore-keys: |
             data-
       - name: Fetch data
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          DAYS: ${{ github.event.inputs.days }}
         run: |
-          if [ "${{ github.event.inputs.mode }}" = "backfill" ]; then
-            python -m amate.data.cli backfill --days "${{ github.event.inputs.days }}"
+          if [ "$MODE" = "backfill" ]; then
+            python -m amate.data.cli backfill --days "$DAYS"
           else
             python -m amate.data.cli update
           fi
       - name: Quality check (last 30 days)
+        if: always()
         run: python -m amate.data.cli check --days 30
         continue-on-error: true
       - name: Keep data for the next run
@@ -47,11 +51,11 @@ jobs:
         with:
           path: data
           key: data-${{ github.run_id }}
-      - name: Attach a downloadable copy
-        if: always()
+      - name: Attach a downloadable copy (manual runs only)
+        if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: amate-data
           path: data
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: ignore
