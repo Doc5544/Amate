@@ -14,7 +14,7 @@ Paper-mode foundation for the forex, gold and crypto scalping ecosystem (EURUSD,
 - `sql/001_foundation.sql`, `deploy/` - schema, systemd units, backup
 
 ## Tested vs untested
-- **Tested (35 unit tests, stdlib only):** sizing, limits, approvals, messages, audit chain, watchdog logic.
+- **Tested (93 unit/property/fuzz tests, stdlib only):** sizing, limits, approvals, messages, audit chain, watchdog logic, config, data parsing, storage, quality checks, CLI.
 - **Not yet run:** `queue.py`, `api.py`, `watchdog.run`, SQL. They need PostgreSQL, psycopg and FastAPI,
   which were unavailable where this was written. First task on the server: apply the SQL and add integration tests.
 
@@ -42,3 +42,10 @@ Keep the API on 127.0.0.1 and put a TLS reverse proxy in front of it.
 - `amate/data/` - Dukascopy (EURUSD, XAUUSD) and Binance (BTCUSDT) loaders, 1-minute bar storage, quality checks, CLI
 - `.github/workflows/` - automation (daily data update, automatic tests)
 - Tests: 55 unit tests, all offline. Real downloads are untested until the first run on your side.
+
+## Status and honesty notes
+- See `docs/AUDIT.md` for the code audit: what was found, fixed, and what is still unverified.
+- `deploy/` (systemd units, backup script) is not used while running on GitHub only; it is for a future server.
+- The kill switch currently only sets a flag in the database. Nothing enforces it yet, because the execution
+  agent does not exist. Do not rely on it for protection until Phase 6.
+- Nothing here trades. There is no broker connection.

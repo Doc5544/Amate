@@ -56,8 +56,8 @@ def check_bars(bars: list[Bar], inst: Instrument) -> Report:
             if h < l or not (l <= o <= h) or not (l <= c <= h):
                 rep.issues.append(Issue("ERROR", "ohlc_inconsistent", b.ts, name))
         if b.kind == "quote":
-            if b.ac is not None and b.ac < b.c:
-                rep.issues.append(Issue("ERROR", "crossed_quote", b.ts, "ask close below bid close"))
+            if b.ac is not None and any(a < q for a, q in ((b.ao, b.o), (b.ah, b.h), (b.al, b.l), (b.ac, b.c))):
+                rep.issues.append(Issue("ERROR", "crossed_quote", b.ts, "ask below bid (open/high/low/close)"))
             elif b.ac is not None:
                 spreads.append(b.ac - b.c)
         if i:

@@ -18,9 +18,11 @@ Instruments: EURUSD and XAUUSD (Dukascopy ticks -> 1-minute bid/ask bars), BTCUS
 3. Wait (about 10-30 minutes). Open the run, read the "Fetch data" and "Quality check" steps.
 4. The data is NOT added to the repository (it is public, and the data belongs to third parties). It is kept in
    GitHub's job cache for the next run, and a copy is attached to the run: open the finished run, scroll to
-   **Artifacts**, download `amate-data` (kept 30 days).
+   **Artifacts**, download `amate-data` (manual runs only, kept 7 days).
 5. Tell me what the log says, including any red/FAIL lines, and I will fix problems.
-After that the workflow runs daily by itself and only fetches new days. If the cache is ever lost (GitHub
+After that the workflow runs daily by itself. Each run re-checks the last 14 days and fills any missing day,
+so temporary source errors (for example HTTP 503) heal on their own on a later run. A run can still show a red
+cross if some day failed; check whether the next day's run fixed it. If the cache is ever lost (GitHub
 deletes caches unused for 7 days), run `backfill` again; it skips days it already has and fills the gaps.
 GitHub also pauses scheduled jobs in a public repository after 60 days without activity: if the Actions
 tab says so, press the enable button.

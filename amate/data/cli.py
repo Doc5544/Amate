@@ -1,7 +1,7 @@
 """Usage:
   python -m amate.data.cli backfill --days 60            # fetch last 60 complete UTC days
   python -m amate.data.cli backfill --start 2025-01-01 --end 2025-03-31
-  python -m amate.data.cli update                         # fetch anything new since the last stored day
+  python -m amate.data.cli update                         # fill any missing day in the last 14 days
   python -m amate.data.cli check --days 30                # quality report; exit code 1 if any ERROR
 Options: --symbols EURUSD XAUUSD BTCUSDT   --root data
 Only complete UTC days are fetched (never today). Re-running is safe (idempotent)."""
@@ -26,6 +26,7 @@ def _days(start: date, end: date):
 
 
 MAX_CONSECUTIVE_FAILURES = 3
+LOOKBACK_DAYS = 14
 
 
 def fetch_range(root: str, symbol: str, start: date, end: date, force: bool = False) -> tuple[int, int]:
@@ -77,8 +78,9 @@ def main(argv=None) -> int:
     if a.command in ("backfill", "update"):
         for s in a.symbols:
             if a.command == "update":
-                have = stored_days(a.root, s)
-                start = (have[-1] + timedelta(days=1)) if have else end - timedelta(days=6)
+                # Look back 14 days every time: days already stored are skipped, days that failed
+                # earlier (e.g. temporary HTTP 503 from the source) are retried and the gaps heal.
+                start = end - timedelta(days=LOOKBACK_DAYS - 1)
             else:
                 start = a.start or (end - timedelta(days=(a.days or 30) - 1))
             ok, failed = fetch_range(a.root, s, start, end)

@@ -31,9 +31,13 @@ def write_day(root, symbol: str, day: date, bars: list[Bar]) -> Path:
     path = day_path(root, symbol, day)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    with open(tmp, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
-        gz.write(buf.getvalue().encode())
-    os.replace(tmp, path)                                # atomic: no half-written files
+    try:
+        with open(tmp, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+            gz.write(buf.getvalue().encode())
+        os.replace(tmp, path)                            # atomic: no half-written files
+    finally:
+        if tmp.exists():
+            tmp.unlink()
     return path
 
 

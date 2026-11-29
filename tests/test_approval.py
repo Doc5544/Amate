@@ -2,7 +2,7 @@ import unittest
 from decimal import Decimal as D
 from amate.risk.approval import RiskApproval, sign, verify_for_order
 
-KEY = "test-key"
+KEY = "test-key-0123456789"
 NOW = 1_000_000.0
 
 def appr(**kw):
@@ -22,7 +22,7 @@ class Approval(unittest.TestCase):
     def test_unsigned(self):
         self.assertFalse(check(RiskApproval("p1","EURUSD","long","2","1.1","1.09",NOW+10))[0])
     def test_wrong_key(self):
-        self.assertFalse(verify_for_order(appr(), "other", now=NOW, proposal_id="p1", symbol="EURUSD",
+        self.assertFalse(verify_for_order(appr(), "other-key-0123456789", now=NOW, proposal_id="p1", symbol="EURUSD",
                                           side="long", size=D("2"), stop=D("1.099"))[0])
     def test_expired(self): self.assertEqual(check(appr(), now=NOW + 11), (False, "approval expired"))
     def test_mismatch(self): self.assertFalse(check(appr(), proposal_id="p2")[0])

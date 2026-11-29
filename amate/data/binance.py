@@ -9,6 +9,7 @@ from .bars import Bar, DataError, day_bounds
 from .instruments import Instrument
 
 BASE = "https://data.binance.vision/data/spot/daily/klines"
+MAX_UNZIPPED_BYTES = 50_000_000
 
 
 def daily_url(symbol: str, day: date) -> str:
@@ -25,9 +26,14 @@ def parse_zip(blob: bytes) -> list[Bar]:
         bad = zf.testzip()
         if bad:
             raise DataError(f"corrupt member in zip: {bad}")
-        text = zf.read(zf.namelist()[0]).decode()
-    except zipfile.BadZipFile as e:
-        raise DataError(f"bad zip: {e}") from e
+        infos = zf.infolist()
+        if len(infos) != 1:
+            raise DataError(f"expected exactly one file in zip, found {len(infos)}")
+        if infos[0].file_size > MAX_UNZIPPED_BYTES:
+            raise DataError("zip member too large")
+        text = zf.read(infos[0]).decode()
+    except (zipfile.BadZipFile, UnicodeDecodeError, OSError, RuntimeError) as e:
+        raise DataError(f"bad zip: {type(e).__name__}: {e}") from e
     bars = []
     for row in csv.reader(io.StringIO(text)):
         if not row or not row[0].strip().isdigit():

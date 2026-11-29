@@ -229,5 +229,25 @@ class HttpAndCli(unittest.TestCase):
             dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, workers=1, delay=0)
         self.assertEqual(len(calls), 1)
 
+
+
+class UpdateHeals(unittest.TestCase):
+    def test_update_refills_missing_day_in_lookback(self):
+        from unittest import mock
+        from datetime import timedelta
+        from amate.data import binance, cli
+        yday = cli._yesterday()
+        def fake(inst, day, **k):
+            return [Bar(ts=day_bounds(day)[0], o=D(60000), h=D(60000), l=D(60000), c=D(60000), ticks=1, kind="trade")]
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(binance, "fetch_day", side_effect=fake) as m:
+            self.assertEqual(cli.main(["update", "--root", root, "--symbols", "BTCUSDT"]), 0)
+            self.assertEqual(m.call_count, cli.LOOKBACK_DAYS)
+            hole = yday - timedelta(days=3)
+            day_path(root, "BTCUSDT", hole).unlink()
+            m.reset_mock()
+            self.assertEqual(cli.main(["update", "--root", root, "--symbols", "BTCUSDT"]), 0)
+            self.assertEqual(m.call_count, 1)                      # only the hole is re-fetched
+            self.assertTrue(day_path(root, "BTCUSDT", hole).exists())
+
 if __name__ == "__main__":
     unittest.main()

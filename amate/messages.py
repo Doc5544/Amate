@@ -39,18 +39,33 @@ class Message:
         if not isinstance(self.payload, dict):
             raise MessageError("payload must be an object")
         for ts in (self.created_at_utc, self.expires_at_utc):
-            if ts is not None and datetime.fromisoformat(ts).tzinfo is None:
+            if ts is None:
+                continue
+            try:
+                parsed = datetime.fromisoformat(ts)
+            except (TypeError, ValueError) as e:
+                raise MessageError(f"invalid timestamp: {ts!r}") from e
+            if parsed.tzinfo is None:
                 raise MessageError("timestamps must be timezone-aware UTC")
         if self.destination_agent == "execution" and self.source_agent != "risk":
             raise MessageError("execution accepts orders only from the risk agent")
         return self
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self.validate()), sort_keys=True)
+        try:
+            return json.dumps(asdict(self.validate()), sort_keys=True)
+        except (TypeError, ValueError) as e:
+            raise MessageError(f"message is not JSON-serialisable: {e}") from e
 
     @staticmethod
     def from_json(s: str) -> "Message":
         try:
-            return Message(**json.loads(s)).validate()
+            data = json.loads(s)
+        except (TypeError, ValueError) as e:
+            raise MessageError(f"invalid JSON: {e}") from e
+        if not isinstance(data, dict):
+            raise MessageError("message must be a JSON object")
+        try:
+            return Message(**data).validate()
         except TypeError as e:
             raise MessageError(f"malformed message: {e}") from e
