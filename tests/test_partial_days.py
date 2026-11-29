@@ -150,5 +150,65 @@ class RangeBehaviour(unittest.TestCase):
                 cli.main(["check", "--root", root, "--symbols", "EURUSD", "--days", "3"])
         self.assertIn("1 partial day(s)", buf.getvalue())
 
+
+
+class ClosedMarketAndBudget(unittest.TestCase):
+    def test_expected_hours(self):
+        self.assertEqual(dukascopy.expected_hours(date(2025, 3, 8)), [])                     # Saturday
+        self.assertEqual(dukascopy.expected_hours(date(2025, 3, 9)), [20, 21, 22, 23])       # Sunday
+        self.assertEqual(dukascopy.expected_hours(date(2025, 3, 10)), list(range(24)))       # Monday
+        self.assertEqual(dukascopy.expected_hours(date(2025, 3, 9), "crypto"), list(range(24)))
+
+    def test_sunday_only_requests_evening_hours(self):
+        seen = []
+        def getter(url): seen.append(hour_of(url)); return None
+        dukascopy.fetch_hours(EUR, date(2025, 3, 9), getter=getter, delay=0)
+        self.assertEqual(seen, [20, 21, 22, 23])
+
+    def test_sidecar_listing_only_closed_hours_is_cleaned_without_fetching(self):
+        sun = date(2025, 3, 9)
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours") as m:
+            write_day(root, "EURUSD", sun, [qbar(day_bounds(sun)[0] + 22 * 3600)], missing_hours=[0, 1, 6])
+            r = cli.fetch_range(root, "EURUSD", sun, sun, cooldown=0)
+            self.assertEqual(m.call_count, 0); self.assertEqual((r.ok, r.problem_days), (1, []))
+            self.assertEqual(read_missing(root, "EURUSD", sun), [])
+
+    def test_sidecar_with_open_and_closed_hours_fetches_only_open_ones(self):
+        sun = date(2025, 3, 9); s = day_bounds(sun)[0]
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours",
+                return_value=dukascopy.HourFetch([qbar(s + 21 * 3600)], [], False)) as m:
+            write_day(root, "EURUSD", sun, [qbar(s + 22 * 3600)], missing_hours=[3, 21])
+            cli.fetch_range(root, "EURUSD", sun, sun, cooldown=0)
+            self.assertEqual(m.call_args[0][2], [21])
+
+    def test_default_getter_fails_fast(self):
+        with mock.patch.object(http, "get", return_value=b"x") as g:
+            dukascopy._default_get("http://x")
+        g.assert_called_once_with("http://x", retries=1, timeout=15)
+
+    def test_time_budget_stops_and_records_remaining_days(self):
+        ticks = iter(range(0, 10_000, 100))                      # fake clock: +100 s every call
+        def fake(inst, d, hours, **k): return dukascopy.HourFetch([qbar(day_bounds(d)[0])], [], False)
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours", side_effect=fake) as m:
+            r = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 14), cooldown=0,
+                                budget_seconds=250, clock=lambda: next(ticks))
+        self.assertLess(m.call_count, 5); self.assertGreaterEqual(m.call_count, 1)
+        self.assertEqual(len(set(r.problem_days)) + r.ok, 5)        # every day is either done or flagged for next run
+
+    def test_binance_runs_before_dukascopy(self):
+        order = []
+        def fake_fetch(root, symbol, start, end, **k): order.append(symbol); return cli.RangeResult()
+        with mock.patch.object(cli, "fetch_range", side_effect=fake_fetch):
+            cli.main(["update", "--root", "x", "--symbols", "EURUSD", "XAUUSD", "BTCUSDT"])
+        self.assertEqual(order[0], "BTCUSDT")
+
+    def test_budget_zero_means_unlimited(self):
+        with mock.patch.object(cli, "fetch_range", return_value=cli.RangeResult()) as m:
+            cli.main(["update", "--root", "x", "--symbols", "BTCUSDT", "--budget-minutes", "0"])
+        self.assertIsNone(m.call_args.kwargs["budget_seconds"])
+        with mock.patch.object(cli, "fetch_range", return_value=cli.RangeResult()) as m:
+            cli.main(["update", "--root", "x", "--symbols", "BTCUSDT"])
+        self.assertEqual(m.call_args.kwargs["budget_seconds"], 1800.0)
+
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,25 @@ def aggregate(ticks: list[tuple[int, int, int]], divisor: int) -> list[Bar]:
                 al=q(a[6]), ac=q(a[7]), ticks=a[8], kind="quote") for m, a in sorted(acc.items())]
 
 
+def _default_get(url: str):
+    """Fail fast: a throttled source answers slowly, so long retry chains only waste time. Failed hours are
+    retried by later runs anyway."""
+    return http.get(url, retries=1, timeout=15)
+
+
+def expected_hours(day: date, calendar: str = "fx") -> list[int]:
+    """Hours that can contain data. Forex is closed all Saturday and on Sunday until the evening open
+    (about 21:00-22:00 UTC); Dukascopy sometimes answers 503 (not 404) for those empty hours, so we never ask."""
+    if calendar != "fx":
+        return list(range(24))
+    wd = day.weekday()
+    if wd == 5:
+        return []
+    if wd == 6:
+        return list(range(20, 24))
+    return list(range(24))
+
+
 @dataclass
 class HourFetch:
     bars: list
@@ -66,12 +85,14 @@ class HourFetch:
     error: str = ""
 
 
-def fetch_hours(inst: Instrument, day: date, hours=range(24), getter=http.get, delay: float = 0.7,
+def fetch_hours(inst: Instrument, day: date, hours=None, getter=None, delay: float = 0.7,
                 max_consecutive_failures: int = 4, sleep=time.sleep) -> HourFetch:
     """Fetch the given hours of one UTC day, one request at a time. A failed hour is recorded as missing
     (it is NOT fatal); a 404 means no data for that hour (normal on weekends/holidays) and is not missing.
     After `max_consecutive_failures` failures in a row the rest of the day is left for a later run.
     Systematic problems (implausible prices => wrong divisor) still raise DataError."""
+    getter = getter or _default_get
+    hours = expected_hours(day, inst.calendar) if hours is None else hours
     start, _ = day_bounds(day)
     ticks: list = []
     missing: list = []
@@ -102,7 +123,7 @@ def fetch_hours(inst: Instrument, day: date, hours=range(24), getter=http.get, d
     return HourFetch(bars, missing, stopped, last)
 
 
-def fetch_day(inst: Instrument, day: date, getter=http.get, delay: float = 0.7) -> list[Bar]:
+def fetch_day(inst: Instrument, day: date, getter=None, delay: float = 0.7) -> list[Bar]:
     """Whole day or nothing: raises FetchError if any hour is missing. (The CLI uses fetch_hours instead.)"""
     r = fetch_hours(inst, day, getter=getter, delay=delay, max_consecutive_failures=1)
     if r.missing:

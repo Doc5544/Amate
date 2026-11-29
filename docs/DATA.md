@@ -6,6 +6,10 @@ Instruments: EURUSD and XAUUSD (Dukascopy ticks -> 1-minute bid/ask bars), BTCUS
 Dukascopy sometimes answers HTTP 503 or times out for single hourly files, especially to GitHub's shared computers.
 - A day with a few failed hours is **saved as partial**: the good hours are kept and a `<day>.missing` file lists the rest.
 - Later runs fetch **only the missing hours** and merge them in. Complete days are never fetched again.
+- Forex hours when the market is closed (all Saturday, Sunday before 20:00 UTC) are never requested.
+- Each instrument gets a 30-minute time budget per run (BTCUSDT runs first); leftover days wait for the next run.
+  On your own computer use `--budget-minutes 0` for no limit.
+- Failed requests are retried once with a 15-second timeout; later runs retry again.
 - Requests go one at a time. After 4 failures in a row the day is cut short; after 3 such days in a row the
   instrument stops (`ABORT`) and the run moves on. Newest days are fetched first.
 - The run only turns red if problems older than 3 days remain. A partial recent day is expected to heal on its own.
