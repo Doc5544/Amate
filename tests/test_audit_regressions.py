@@ -225,10 +225,10 @@ class CliCheckAndModes(unittest.TestCase):
     def test_unknown_symbol_and_explicit_range_and_saturday(self):
         with self.assertRaises(SystemExit): cli.main(["check", "--symbols", "DOGE"])
         calls = []
-        def fake(inst, day, **k): calls.append(day); return []
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_day", side_effect=fake):
+        def fake(inst, day, hours, **k): calls.append(day); return dukascopy.HourFetch([], [], False)
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours", side_effect=fake):
             cli.main(["backfill", "--root", root, "--symbols", "EURUSD", "--start", "2025-03-07", "--end", "2025-03-10"])
-        self.assertEqual(calls, [date(2025, 3, 7), date(2025, 3, 9), date(2025, 3, 10)])   # Saturday the 8th skipped
+        self.assertEqual(calls, [date(2025, 3, 10), date(2025, 3, 9), date(2025, 3, 7)])   # newest first; Saturday the 8th skipped
 
 if __name__ == "__main__":
     unittest.main()

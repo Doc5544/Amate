@@ -2,6 +2,16 @@
 
 Instruments: EURUSD and XAUUSD (Dukascopy ticks -> 1-minute bid/ask bars), BTCUSDT (Binance public 1-minute klines).
 
+## How a flaky source is handled
+Dukascopy sometimes answers HTTP 503 or times out for single hourly files, especially to GitHub's shared computers.
+- A day with a few failed hours is **saved as partial**: the good hours are kept and a `<day>.missing` file lists the rest.
+- Later runs fetch **only the missing hours** and merge them in. Complete days are never fetched again.
+- Requests go one at a time. After 4 failures in a row the day is cut short; after 3 such days in a row the
+  instrument stops (`ABORT`) and the run moves on. Newest days are fetched first.
+- The run only turns red if problems older than 3 days remain. A partial recent day is expected to heal on its own.
+- Simulation (not real data) suggests a source failing 1 hour in 12 fills 14 days in about 3-5 daily runs.
+  If the source blocks GitHub's computers outright, run the download on your own computer instead.
+
 ## Limits you should know
 - **Forex/gold source is unofficial.** Dukascopy's tick files are widely used by researchers, but the format is
   community-documented, not a guaranteed API. Check their terms for your use and keep the data private.

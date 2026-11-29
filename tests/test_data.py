@@ -46,7 +46,7 @@ class Dukascopy(unittest.TestCase):
         hour10 = make_bi5([(0, 110005, 110000), (1000, 110006, 110001)])
         def getter(url):
             return hour10 if "/10h_ticks" in url else None
-        bars = dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, workers=2, delay=0)
+        bars = dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, delay=0)
         self.assertEqual(len(bars), 1)
 
     def test_wrong_divisor_is_refused(self):
@@ -54,14 +54,14 @@ class Dukascopy(unittest.TestCase):
         hour = make_bi5([(0, 2650200, 2650123)])
         bad = INSTRUMENTS["XAUUSD"].__class__(**{**INSTRUMENTS["XAUUSD"].__dict__, "divisor": 100000})
         with self.assertRaises(DataError):
-            dukascopy.fetch_day(bad, DAY, getter=lambda u: hour if "/05h_" in u else None, workers=1, delay=0)
-        ok = dukascopy.fetch_day(INSTRUMENTS["XAUUSD"], DAY, getter=lambda u: hour if "/05h_" in u else None, workers=1, delay=0)
+            dukascopy.fetch_day(bad, DAY, getter=lambda u: hour if "/05h_" in u else None, delay=0)
+        ok = dukascopy.fetch_day(INSTRUMENTS["XAUUSD"], DAY, getter=lambda u: hour if "/05h_" in u else None, delay=0)
         self.assertEqual(ok[0].o, D("2650.123"))
 
     def test_network_failure_propagates(self):
         def boom(url): raise RuntimeError("net down")
         with self.assertRaises(RuntimeError):
-            dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=boom, workers=1, delay=0)
+            dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=boom, delay=0)
 
 
 def make_zip(rows, header=False):
@@ -202,22 +202,22 @@ class HttpAndCli(unittest.TestCase):
     def test_circuit_breaker_stops_after_three_failures(self):
         from unittest import mock
         from amate.data import cli
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_day", side_effect=RuntimeError("boom")):
-            ok, failed = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 21))
-        self.assertEqual((ok, failed), (0, 3))
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours", side_effect=RuntimeError("boom")):
+            r = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 21), cooldown=0)
+        self.assertEqual((r.ok, r.failed), (0, 3))
 
     def test_success_resets_failure_streak(self):
         from unittest import mock
         from amate.data import cli
         calls = {"n": 0}
-        def flaky(inst, day, **k):
+        def flaky(inst, day, hours, **k):
             calls["n"] += 1
-            if calls["n"] in (3, 6):
-                return [qbar(day_bounds(day)[0])]
+            if calls["n"] == 3:
+                return dukascopy.HourFetch([qbar(day_bounds(day)[0])], [], False)
             raise RuntimeError("x")
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_day", side_effect=flaky):
-            ok, failed = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 14))
-        self.assertEqual((ok, failed), (1, 4))   # day 3 succeeded and reset the streak; only 5 weekdays in range
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(dukascopy, "fetch_hours", side_effect=flaky):
+            r = cli.fetch_range(root, "EURUSD", date(2025, 3, 10), date(2025, 3, 14), cooldown=0)
+        self.assertEqual((r.ok, r.failed), (1, 4))   # 3rd attempt succeeded and reset the streak; no ABORT
 
     def test_one_failed_hour_stops_other_hours_quickly(self):
         calls = []
@@ -226,7 +226,7 @@ class HttpAndCli(unittest.TestCase):
             raise OSError("down")
         from amate.data.http import FetchError
         with self.assertRaises(OSError):
-            dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, workers=1, delay=0)
+            dukascopy.fetch_day(INSTRUMENTS["EURUSD"], DAY, getter=getter, delay=0)
         self.assertEqual(len(calls), 1)
 
 

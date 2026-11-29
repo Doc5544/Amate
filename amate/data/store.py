@@ -14,7 +14,7 @@ def day_path(root: str | Path, symbol: str, day: date) -> Path:
     return Path(root) / "bars" / symbol / f"{day.year:04d}" / f"{day.isoformat()}.csv.gz"
 
 
-def write_day(root, symbol: str, day: date, bars: list[Bar]) -> Path:
+def write_day(root, symbol: str, day: date, bars: list[Bar], missing_hours: list[int] | None = None) -> Path:
     start, end = day_bounds(day)
     seen: dict[int, Bar] = {}
     for b in bars:
@@ -38,7 +38,27 @@ def write_day(root, symbol: str, day: date, bars: list[Bar]) -> Path:
     finally:
         if tmp.exists():
             tmp.unlink()
+    side = missing_path(root, symbol, day)
+    if missing_hours:
+        side.write_text(",".join(str(h) for h in sorted(set(missing_hours))))
+    elif side.exists():
+        side.unlink()
     return path
+
+
+def missing_path(root, symbol: str, day: date) -> Path:
+    return day_path(root, symbol, day).with_name(f"{day.isoformat()}.missing")
+
+
+def read_missing(root, symbol: str, day: date) -> list[int]:
+    """Hours still to be fetched for a partially stored day ([] = complete)."""
+    p = missing_path(root, symbol, day)
+    if not p.exists():
+        return []
+    try:
+        return sorted({int(x) for x in p.read_text().split(",") if x.strip() != ""})
+    except ValueError:
+        return list(range(24))                      # unreadable sidecar: treat the whole day as missing
 
 
 def read_day(root, symbol: str, day: date) -> list[Bar]:

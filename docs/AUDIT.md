@@ -2,7 +2,7 @@
 
 Method: read every file; static scan; line-coverage measurement of the test suite; hostile-input probes against
 each module; then fix, add a regression test per finding, and re-run the probes.
-Result: 93 tests pass (was 62). Passing tests prove only what the tests check.
+Result: 107 tests pass (was 62). Passing tests prove only what the tests check.
 
 ## Defects found and fixed (all confirmed by running them before fixing)
 | Area | Defect | Severity |
@@ -22,6 +22,8 @@ Result: 93 tests pass (was 62). Passing tests prove only what the tests check.
 | data/store | Temp file could be left behind on a failed write | Low |
 | data/http (earlier) | Truncated downloads were not retried and crashed the run | High |
 | data/cli (earlier) | `update` never retried failed days, leaving permanent gaps | High |
+| data/dukascopy+cli (real run) | A day was discarded if ANY of its 24 hourly files failed; the source fails ~1 hour in 25, so most days were lost. Now: partial days are saved with a `.missing` list and only the missing hours are re-fetched; one request at a time; cool-down and abort on throttling; newest days first | High |
+| data/cli (found in testing) | Exit-code rule measured "old problems" from `--end` instead of from today | Low |
 | workflow | Daily full-data artifact would exhaust free storage; inputs interpolated into shell | Medium |
 
 ## Not verified (cannot be, from where this was written)

@@ -14,7 +14,7 @@ Paper-mode foundation for the forex, gold and crypto scalping ecosystem (EURUSD,
 - `sql/001_foundation.sql`, `deploy/` - schema, systemd units, backup
 
 ## Tested vs untested
-- **Tested (93 unit/property/fuzz tests, stdlib only):** sizing, limits, approvals, messages, audit chain, watchdog logic, config, data parsing, storage, quality checks, CLI.
+- **Tested (107 unit/property/fuzz tests, stdlib only):** sizing, limits, approvals, messages, audit chain, watchdog logic, config, data parsing, storage, quality checks, CLI.
 - **Not yet run:** `queue.py`, `api.py`, `watchdog.run`, SQL. They need PostgreSQL, psycopg and FastAPI,
   which were unavailable where this was written. First task on the server: apply the SQL and add integration tests.
 

@@ -5,8 +5,8 @@ guaranteed API. Verify the terms of use for your case; keep downloaded data priv
 File per hour: <BASE>/<SYMBOL>/<YYYY>/<MM 0-based>/<DD>/<HH>h_ticks.bi5
 Content: LZMA-compressed records of 20 bytes, big-endian: ms-offset u32, ask u32, bid u32, askvol f32, bidvol f32."""
 from __future__ import annotations
-import lzma, struct, threading, time
-from concurrent.futures import ThreadPoolExecutor
+import lzma, struct, time
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from . import http
@@ -58,30 +58,53 @@ def aggregate(ticks: list[tuple[int, int, int]], divisor: int) -> list[Bar]:
                 al=q(a[6]), ac=q(a[7]), ticks=a[8], kind="quote") for m, a in sorted(acc.items())]
 
 
-def fetch_day(inst: Instrument, day: date, getter=http.get, workers: int = 2, delay: float = 0.3) -> list[Bar]:
-    """All 24 hours of one UTC day. Missing hours (404) are normal on weekends/holidays.
-    Any download failure raises FetchError so a partial day is never stored as complete.
-    Once one hour fails for good, the remaining hours are skipped instead of retried for minutes."""
-    start, _ = day_bounds(day)
-    failed = threading.Event()
+@dataclass
+class HourFetch:
+    bars: list
+    missing: list          # hours that failed or were not attempted; to be retried later
+    stopped: bool          # True if the source looked throttled and we gave up on the rest of the day
+    error: str = ""
 
-    def one(h: int):
-        if failed.is_set():
-            return []
-        time.sleep(delay)
+
+def fetch_hours(inst: Instrument, day: date, hours=range(24), getter=http.get, delay: float = 0.7,
+                max_consecutive_failures: int = 4, sleep=time.sleep) -> HourFetch:
+    """Fetch the given hours of one UTC day, one request at a time. A failed hour is recorded as missing
+    (it is NOT fatal); a 404 means no data for that hour (normal on weekends/holidays) and is not missing.
+    After `max_consecutive_failures` failures in a row the rest of the day is left for a later run.
+    Systematic problems (implausible prices => wrong divisor) still raise DataError."""
+    start, _ = day_bounds(day)
+    ticks: list = []
+    missing: list = []
+    streak = 0
+    stopped = False
+    last = ""
+    for h in hours:
+        if stopped:
+            missing.append(h)
+            continue
+        if delay:
+            sleep(delay)
         try:
             raw = getter(hour_url(inst.symbol, day, h))
-            return parse_bi5(raw or b"", start + h * 3600)
-        except BaseException:
-            failed.set()
-            raise
-
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        per_hour = list(ex.map(one, range(24)))
-    ticks = [t for hour in per_hour for t in hour]
+            ticks.extend(parse_bi5(raw or b"", start + h * 3600))
+            streak = 0
+        except (http.FetchError, DataError) as e:
+            missing.append(h)
+            last = f"{type(e).__name__}: {e}"
+            streak += 1
+            if streak >= max_consecutive_failures:
+                stopped = True
     bars = aggregate(ticks, inst.divisor)
     for b in bars:
         for p in (b.o, b.h, b.l, b.c, b.ao, b.ah, b.al, b.ac):
             if not (inst.sane_min <= p <= inst.sane_max):
                 raise DataError(f"{inst.symbol}: price {p} outside sane range; wrong divisor or bad data")
-    return bars
+    return HourFetch(bars, missing, stopped, last)
+
+
+def fetch_day(inst: Instrument, day: date, getter=http.get, delay: float = 0.7) -> list[Bar]:
+    """Whole day or nothing: raises FetchError if any hour is missing. (The CLI uses fetch_hours instead.)"""
+    r = fetch_hours(inst, day, getter=getter, delay=delay, max_consecutive_failures=1)
+    if r.missing:
+        raise http.FetchError(f"{inst.symbol} {day}: hours {r.missing} unavailable ({r.error})")
+    return r.bars
